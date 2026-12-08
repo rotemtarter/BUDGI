@@ -72,9 +72,14 @@ function readEnv(file) {
 function setEnv(file, updates) {
   let lines = existsSync(file) ? readFileSync(file, "utf8").split("\n") : [];
   for (const [name, value] of Object.entries(updates)) {
-    const i = lines.findIndex((l) => new RegExp(`^\\s*${name}\\s*=`).test(l));
-    if (i >= 0) lines[i] = `${name}=${value}`;
-    else {
+    // Same marks readEnv ignores; every copy of the line, so no older duplicate
+    // can win in docker compose
+    const pattern = new RegExp(`^[\\s‎‏‪-‮⁦-⁩]*${name}\\s*=`);
+    const first = lines.findIndex((l) => pattern.test(l));
+    if (first >= 0) {
+      lines = lines.filter((l, i) => i === first || !pattern.test(l));
+      lines[first] = `${name}=${value}`;
+    } else {
       if (lines.length && lines[lines.length - 1] === "") lines.pop();
       lines.push(`${name}=${value}`, "");
     }
@@ -210,8 +215,21 @@ function start() {
   requireDocker();
   const env = checkN8nEnv();
   moveOldData();
-  docker(["compose", "up", "-d"], { cwd: N8N_DIR });
+  // The values from n8n/.env are passed explicitly too: they win over anything
+  // docker compose would otherwise take from the shell
+  docker(["compose", "up", "-d"], {
+    cwd: N8N_DIR,
+    env: {
+      ...process.env,
+      BUDGI_BASE_URL: env.BUDGI_BASE_URL,
+      BUDGI_APP_URL: env.BUDGI_APP_URL,
+      BUDGI_EMAIL_REDIRECT: env.BUDGI_EMAIL_REDIRECT ?? "",
+    },
+  });
   waitForN8n();
+  // Production (no redirect) must really reach the container
+  const redirectInContainer = dockerQuiet(["exec", CONTAINER, "printenv", "BUDGI_EMAIL_REDIRECT"]) ?? "";
+  if (redirectInContainer !== (env.BUDGI_EMAIL_REDIRECT ?? "")) fail("הגדרת הפניית המיילים ב-n8n לא תואמת ל-n8n/.env. הרץ שוב את הפקודה.");
   console.log("✓ n8n ו-ngrok פועלים");
   importAll(env);
   console.log(`\nהעורך של n8n: https://${env.NGROK_DOMAIN}  (או במחשב הזה: http://localhost:5678)`);

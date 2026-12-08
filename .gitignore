@@ -83,3 +83,5 @@ temp/
 
 # --- Playwright saved sessions ---
 tests/e2e/.auth/
+.vercel
+.env*.local

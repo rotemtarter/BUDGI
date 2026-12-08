@@ -279,7 +279,7 @@
 - [x] כשל מכוון באחת האוטומציות מפעיל את ה-Catch-All ומגיע מייל שגיאה.
 - [x] n8n נגיש מהאינטרנט בכתובת ה-ngrok הקבועה, והתזמונים לפי שעון ישראל.
 - [x] קובצי ה-Workflows ב-Repository ואין בהם Secrets; בדיקות האפליקציה (`test`, `lint`, `typecheck`, `build`, `check:secrets`) עוברות.
-- [ ] אחרי אישור מפורש: ה-Migration הורץ על `budgi-prod`, משתני Production הוגדרו, והאוטומציות נבדקו מול Production.
+- [x] אחרי אישור מפורש: ה-Migration הורץ על `budgi-prod`, משתני Production הוגדרו, והאוטומציות נבדקו מול Production.
 
 ---
 

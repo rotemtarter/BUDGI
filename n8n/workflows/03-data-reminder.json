@@ -1,0 +1,237 @@
+{
+  "id": "BudgiDataRemind3",
+  "name": "03 Budgi – Data Reminder",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "b0d91000-0000-4000-8000-000000000010",
+      "name": "Every Monday 09:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "b0d91000-0000-4000-8000-000000000011",
+      "name": "Run for the owner only",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.BUDGI_BASE_URL }}/api/automations/reminder-recipients",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "b0d91000-0000-4000-8000-000000000012",
+      "name": "Get reminder recipients",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        100
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "BudgiApiKeyCred1",
+          "name": "Budgi API key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "// Turns the API answer into one item per recipient.\n// Manual run (\"Run for the owner only\") = the product owner only, so a demo never\n// emails all users. With BUDGI_EMAIL_REDIRECT set (Development), every email\n// goes to the owner anyway, so the first recipient is used if the owner is not one.\nconst recipients = $input.first().json.recipients ?? [];\nif (!$('Run for the owner only').isExecuted) return recipients.map((r) => ({ json: r }));\n\nconst owner = ($env.BUDGI_ADMIN_EMAIL || '').toLowerCase();\nconst mine = recipients.filter((r) => r.email.toLowerCase() === owner);\nif (mine.length) return mine.map((r) => ({ json: r }));\nif ($env.BUDGI_EMAIL_REDIRECT && recipients.length) return [{ json: recipients[0] }];\nthrow new Error('Manual run: the owner (BUDGI_ADMIN_EMAIL) is not on the recipient list this week');"
+      },
+      "id": "b0d91000-0000-4000-8000-000000000013",
+      "name": "Pick recipients",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// One reminder per user (PRD 4.10): enter last week's data\nconst [y, m, d] = $('Get reminder recipients').first().json.weekStart.split('-');\nconst end = new Date(Date.UTC(+y, +m - 1, +d + 6));\nconst range = `${d}.${m}–${String(end.getUTCDate()).padStart(2, '0')}.${String(end.getUTCMonth() + 1).padStart(2, '0')}`;\nreturn {\n  json: {\n    to: $json.email,\n    name: $json.name,\n    subject: `תזכורת: הזנת נתוני השבוע ${range}`,\n    preheader: 'עוד לא הוזנו נתונים לשבוע שעבר',\n    title: 'הזנת נתוני השבוע שעבר',\n    intro: `עוד לא הוזנו נתונים לשבוע ${range}. הזנה עכשיו שומרת על המדדים, התחזית וההתראות מעודכנים.`,\n    blocks: [],\n    cta: { text: 'הזנת נתונים', path: '/campaigns' },\n    footerReason: 'קיבלת את המייל כי „מיילים שבועיים” מופעלים בחשבון שלך ויש לך קמפיין פעיל.',\n  },\n};"
+      },
+      "id": "b0d91000-0000-4000-8000-000000000014",
+      "name": "Build reminder",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "BudgiSendEmail01",
+          "mode": "id",
+          "cachedResultName": "10 Budgi – Send Email"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "b0d91000-0000-4000-8000-000000000015",
+      "name": "Send Email",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        960,
+        100
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Some users failed; the others were already handled. Fail the run so the\n// Catch-All (BudgiErrorHndl99) emails the owner.\nconst failed = $input.all();\nconst reasons = [...new Set(failed.map((i) => String(i.json.error?.message ?? i.json.error ?? 'unknown')))].slice(0, 3);\nreturn [{ json: { message: `Data reminder: ${failed.length} failed. ${reasons.join(' | ')}` } }];"
+      },
+      "id": "b0d91000-0000-4000-8000-000000000016",
+      "name": "Report failures",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ $json.message }}"
+      },
+      "id": "b0d91000-0000-4000-8000-000000000017",
+      "name": "Stop and Error",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1440,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Every Monday 09:00": {
+      "main": [
+        [
+          {
+            "node": "Get reminder recipients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run for the owner only": {
+      "main": [
+        [
+          {
+            "node": "Get reminder recipients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get reminder recipients": {
+      "main": [
+        [
+          {
+            "node": "Pick recipients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick recipients": {
+      "main": [
+        [
+          {
+            "node": "Build reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build reminder": {
+      "main": [
+        [
+          {
+            "node": "Send Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Email": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Report failures",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report failures": {
+      "main": [
+        [
+          {
+            "node": "Stop and Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Jerusalem",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "BudgiErrorHndl99"
+  },
+  "active": false,
+  "pinData": {},
+  "tags": []
+}

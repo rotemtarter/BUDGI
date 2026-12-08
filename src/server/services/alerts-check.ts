@@ -7,6 +7,7 @@ import { getCampaignBudgets, listCampaigns } from "@/server/repositories/campaig
 import { getGoalsForMonth } from "@/server/repositories/goals";
 import { listWeeksInRange } from "@/server/repositories/performance";
 import { findAlertsByKeys, getAlertSettings, insertAlerts } from "@/server/repositories/alerts";
+import { notifyCriticalAlerts } from "@/server/automations/notify-n8n";
 import { alertRowsFrom, alertRowsTo, evaluateAlerts, selectNewAlerts, toNewAlerts } from "./alerts";
 
 // Runs after every manual save (weekly data, budget, goal) and every import
@@ -31,7 +32,10 @@ export async function checkAlerts(userId: string): Promise<NewAlert[]> {
     const earlier = await findAlertsByKeys([...new Set(candidates.map((c) => c.dedupeKey))]);
     const fresh = selectNewAlerts(candidates, earlier, now);
     const saved = await insertAlerts(userId, fresh);
-    return toNewAlerts(saved, fresh, campaigns);
+    const created = toNewAlerts(saved, fresh, campaigns);
+    // Critical alerts are also emailed through n8n (PRD 4.10); never blocks the save
+    await notifyCriticalAlerts(userId, created, month);
+    return created;
   } catch (error) {
     console.error("checkAlerts failed", { code: (error as { code?: string }).code });
     return [];

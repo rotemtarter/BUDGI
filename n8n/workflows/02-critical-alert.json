@@ -1,0 +1,105 @@
+{
+  "id": "BudgiCritAlert02",
+  "name": "02 Budgi – Critical Alert",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "budgi-critical-alert",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "id": "b0d91000-0000-4000-8000-000000000007",
+      "name": "Budgi critical alert",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "5b0c1a2e-8d4f-4e7a-9c3b-02b0d9c1a1e2",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "BudgiWebhookCrd1",
+          "name": "Budgi webhook secret"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Checks the payload Budgi sends (ADR-22) and builds the email.\n// An invalid payload fails the run → Catch-All.\nconst b = $json.body ?? {};\nconst text = (v, max) => typeof v === 'string' && v.trim().length > 0 && v.length <= max;\nconst email = b.recipient?.email;\nif (!text(b.alertId, 64) || !text(b.title, 200) || !text(b.description, 1000) || !text(email, 320) || !/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(email)) {\n  throw new Error('Invalid critical-alert payload');\n}\nconst campaign = typeof b.campaignName === 'string' && b.campaignName ? ` (קמפיין: ${b.campaignName})` : '';\nreturn {\n  json: {\n    to: email,\n    name: typeof b.recipient.name === 'string' ? b.recipient.name : null,\n    subject: `התראה חמורה ב-Budgi: ${b.title}`,\n    preheader: b.description,\n    title: 'התראה חמורה',\n    intro: 'נוצרה עכשיו התראה חמורה בחשבון שלך:',\n    blocks: [{ type: 'alert', title: b.title + campaign, text: b.description }],\n    cta: { text: 'למרכז ההתראות', path: '/alerts' },\n    footerReason: 'קיבלת את המייל כי התראת „חריגה מהתקציב” מופעלת בחשבון שלך.',\n  },\n};"
+      },
+      "id": "b0d91000-0000-4000-8000-000000000008",
+      "name": "Check payload and build email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "BudgiSendEmail01",
+          "mode": "id",
+          "cachedResultName": "10 Budgi – Send Email"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "b0d91000-0000-4000-8000-000000000009",
+      "name": "Send Email",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Budgi critical alert": {
+      "main": [
+        [
+          {
+            "node": "Check payload and build email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check payload and build email": {
+      "main": [
+        [
+          {
+            "node": "Send Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Jerusalem",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "BudgiErrorHndl99"
+  },
+  "active": false,
+  "pinData": {},
+  "tags": []
+}

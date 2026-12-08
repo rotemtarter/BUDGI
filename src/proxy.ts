@@ -11,6 +11,8 @@ const PUBLIC_PATHS = [
   "/auth/callback",
   "/auth/confirm",
   "/auth/signout",
+  // n8n; each route checks its own key (ADR-22)
+  "/api/automations",
 ];
 
 // Screens for signed-out users; a signed-in user goes home instead

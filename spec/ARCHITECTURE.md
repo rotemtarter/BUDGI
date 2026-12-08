@@ -607,6 +607,9 @@ Forecast Service מממש את השיטה שב-PRD 4.5:
 -   ההתראה נשמרת ב-DB ומוחזרת ל-Frontend בתשובה לפעולת השמירה; הודעה
     קופצת מוצגת מיד.
 -   אין צורך ב-Cron או Background Worker ב-MVP.
+-   התראה חדשה בחומרה „חמורה” נשלחת גם ל-n8n (Webhook), שמשלח עליה מייל
+    (PRD 4.10). השליחה רצה אחרי התשובה (`after()`), וכשל בה אינו משפיע על
+    השמירה (ADR-22).
 
 ### 5.6 תהליך AI Budget Advisor
 
@@ -745,6 +748,10 @@ E2E_USER_B_PASSWORD=
 -   `SUPABASE_SERVICE_ROLE_KEY` נדרש רק למחיקת חשבון, ונוסף באבן הדרך
     האחרונה.
 -   משתני `E2E_*` הם פרטי משתמשי הבדיקה בפרויקט `budgi-dev` בלבד.
+-   אוטומציות n8n (Milestone 10, ADR-22): `AUTOMATIONS_API_KEY` (המפתח
+    ש-n8n שולח ל-`/api/automations/*`), `N8N_ALERT_WEBHOOK_URL` ו-
+    `N8N_WEBHOOK_SECRET` (שליחת התראה חמורה ל-n8n). כולם Server-only.
+    ההגדרות של n8n עצמו נמצאות ב-`n8n/.env` (שמות ב-`n8n/.env.example`).
 
 #### Vercel --- Preview
 
@@ -1246,3 +1253,19 @@ Production. עד Milestone 9 לא קיים אף Production Deployment.
 - כש„Confirm email” כבוי, ההרשמה מכניסה את המשתמש מיד להגדרה הראשונית (כך היה זמנית עד שהשליחה עבדה).
 
 **השלכות:** אין שינוי במסד הנתונים: משתמש אימייל מקבל פרופיל כמו משתמש Google (בלי שם; בראש המסך מוצג האימייל או שם בית העסק), ומחיקת חשבון עובדת אותו דבר. שליחת המיילים תלויה ב-Brevo; אם השליחה נכשלת, ההרשמה עם אימייל ו„שכחתי סיסמה” לא יעבדו (התחברות Google לא תלויה בזה). עם דומיין משלך כדאי לשלוח מכתובת בדומיין. משנה את ADR-3: Email/Password כבר אינו כבוי ב-`budgi-prod`.
+
+### ADR-22: אוטומציות ב-n8n — ממשק API במפתח, פעולה בשם משתמש דרך Session קצר, ו-n8n מקומי
+
+**הקשר:** Milestone 10 (PRD 4.10) מוסיף שלושה מיילים אוטומטיים שנבנים ב-n8n: סיכום שבועי עם AI Agent, מייל על התראה חמורה ותזכורת להזנת נתונים. n8n צריך לקבל נתונים של משתמש בלי ה-Session שלו בדפדפן, וכל ה-Repositories וה-SQL (למשל `ensure_month_defaults`) מסתמכים על RLS ועל `auth.uid()`. לפי בחירת בעלת המוצר n8n רץ ב-Docker במחשב שלה ונחשף דרך ngrok.
+
+**החלטה:**
+- **מתג:** `profiles.weekly_emails_enabled` (ברירת מחדל `true`), עם הרשאת עדכון לעמודה בלבד. נשמר מיד בלחיצה (Server Action עם Zod).
+- **ממשק API ל-n8n:** `GET /api/automations/digest-recipients`, `GET /api/automations/reminder-recipients`, `GET /api/automations/users/{userId}/summary`. כותרת `Authorization: Bearer <AUTOMATIONS_API_KEY>`, השוואה בזמן קבוע; בלי משתנה → 503, מפתח שגוי → 401; `Cache-Control: no-store`. הנתיב ציבורי ב-`src/proxy.ts`, והבדיקה נעשית בכל Route.
+- **נמענים:** לקוח ה-Service Role עם סינון מפורש, ורק `userId`, `email`, `name` (שם בית העסק, או השם מ-Google). סיכום: מי שהשלים הגדרה, המתג מופעל ויש לו נתונים בחמשת השבועות האחרונים. תזכורת: המתג מופעל, יש קמפיין פעיל, ואין שורה לשבוע שהסתיים בשבת האחרונה (שעון ישראל). לכל היותר 200 נמענים (מגבלת Brevo).
+- **סיכום של משתמש (`runAsUser`):** יוצר Session קצר למשתמש בצד השרת (`generateLink` מסוג magiclink ואז `verifyOtp` עם ה-`token_hash`; אף מייל לא נשלח), מריץ את `loadAdvisorContext` בתוך `AsyncLocalStorage` כך ש-`createSupabaseServerClient()` משתמש ב-Access Token של המשתמש ו-RLS ממשיך להגביל כל שאילתה, ובסוף מבטל את ה-Session הזה בלבד (`signOut` עם scope `local`, כדי שהמשתמש לא יתנתק בדפדפנים שלו). מוחזר אותו `AdvisorContext` של ה-Advisor (ADR-12), בלי שם, אימייל, שם עסק או מזהה משתמש. נבדק ב-Integration מול `budgi-dev`: A לא רואה נתונים של B, וה-Session הזמני מבוטל.
+- **התראה חמורה:** `checkAlerts` שולח כל התראה חדשה בחומרה `critical` ל-`N8N_ALERT_WEBHOOK_URL` עם הכותרת `x-budgi-webhook-secret`, בתוך `after()`, עם Timeout של 5 שניות ובלי ניסיון חוזר. כשל נרשם בלוג (קוד בלבד) ואינו מכשיל את השמירה (כמו ADR-11). בלי המשתנה לא נשלח דבר.
+- **n8n:** גרסה 3.4.2 ב-Docker (`n8n/docker-compose.yml`, עם ngrok בכתובת קבועה), Timezone `Asia/Jerusalem`. חמישה Workflows ב-`n8n/workflows/`, עם מזהים קבועים: 01 סיכום שבועי (AI Agent עם הכלים `get_budget_summary` ו-Calculator ו-Structured Output; ה-`userId` של הכלי נלקח מהפריט ולא מה-AI), 02 התראה חמורה (Webhook עם Header Auth), 03 תזכורת, 10 Sub-Workflow לשליחת מייל ממותג דרך SMTP של Brevo, ו-99 Catch-All (Error Trigger → מייל ישיר לבעלת המוצר). כשל אצל משתמש אחד לא עוצר את האחרים; בסוף ההרצה `Stop and Error` מפעיל את ה-Catch-All. המודל של ה-Advisor מאפשר כלים רק דרך ה-Responses API, ולכן ה-OpenAI Chat Model בגרסה 1.3 וה-AI Agent בגרסה 3.1. n8n מפעיל את ה-Catch-All רק בהרצה אמיתית (Webhook או תזמון), ולכן `setup-n8n.mjs test-error` שולח ל-02 התראה שגויה לבדיקת כשל מכוון. ב-n8n 3 צריך לפרסם (Publish) גם את ה-Sub-Workflows, ולפני ה-Workflows שקוראים להם. ל-10 ול-99 אין Error Workflow משלהם, כדי שכל כשל ייצור מייל שגיאה אחד ולא ייווצר מעגל.
+- **Secrets:** ב-`.env` וב-`n8n/.env` בלבד. `scripts/setup-n8n.mjs` יוצר את המפתחות המשותפים, מעביר את הנתונים מה-Container הישן של n8n ל-Volume חדש (בלי לשנות את הישן), ומייבא Credentials עם מזהים קבועים, כך שקובצי ה-Workflows מכילים רק מזהים ושמות. `check:secrets` מכיר את השמות החדשים ואת מפתחות Brevo.
+- **בדיקות:** בפיתוח `BUDGI_EMAIL_REDIRECT` מפנה כל מייל לבעלת המוצר. הרצה ידנית „Run for the owner only” שולחת רק לבעלת המוצר.
+
+**השלכות:** Migration `20261208094133_weekly_emails.sql` הוחל על `budgi-dev`; יש להחיל אותו על `budgi-prod` לפני שהגרסה עולה ל-Production (7.5), ולהגדיר ב-Vercel Production את שלושת המשתנים. כל Session זמני נרשם ב-Supabase כהתחברות של המשתמש (`last_sign_in_at` מתעדכן). האוטומציות פועלות רק כשהמחשב, Docker ו-ngrok פועלים; הרצה מתוזמנת שהוחמצה לא מושלמת. כותרות ה-Webhook (כולל הסוד) נשמרות בהיסטוריית ההרצות של n8n במחשב המקומי.

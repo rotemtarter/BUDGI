@@ -10,10 +10,20 @@ const KEY_PATTERNS = [
   ["OpenAI key", /sk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{20,}/],
   ["Supabase secret key", /sb_secret_[A-Za-z0-9_-]{10,}/],
   ["Private key", /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
+  ["Brevo SMTP key", /xsmtpsib-[A-Za-z0-9-]{20,}/],
+  ["Brevo API key", /xkeysib-[A-Za-z0-9-]{20,}/],
   // A JWT whose payload says "role":"service_role"
   ["Supabase service_role JWT", /eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]*(?:c2VydmljZV9yb2xl|InNlcnZpY2Vfcm9sZS)[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+/],
 ];
-const SERVER_ONLY_NAMES = ["OPENAI_API_KEY", "SUPABASE_SERVICE_ROLE_KEY", "E2E_USER_"];
+const SERVER_ONLY_NAMES = [
+  "OPENAI_API_KEY",
+  "SUPABASE_SERVICE_ROLE_KEY",
+  "E2E_USER_",
+  "AUTOMATIONS_API_KEY",
+  "N8N_WEBHOOK_SECRET",
+  "BREVO_SMTP_KEY",
+  "NGROK_AUTHTOKEN",
+];
 const ALLOWED_PUBLIC = new Set(["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY"]);
 
 const findings = [];
@@ -57,14 +67,16 @@ for (const file of source) {
   if (text.includes("SUPABASE_SERVICE_ROLE_KEY") && file !== "src/lib/supabase/admin.ts") {
     findings.push(`SUPABASE_SERVICE_ROLE_KEY used outside src/lib/supabase/admin.ts: ${file}`);
   }
-  if (text.includes("OPENAI_API_KEY") && !/^import "server-only";/m.test(text) && !file.startsWith("src/app/api/")) {
-    findings.push(`OPENAI_API_KEY used in a file that is not server-only: ${file}`);
+  for (const name of ["OPENAI_API_KEY", "AUTOMATIONS_API_KEY", "N8N_WEBHOOK_SECRET"]) {
+    if (text.includes(name) && !/^import "server-only";/m.test(text) && !file.startsWith("src/app/api/")) {
+      findings.push(`${name} used in a file that is not server-only: ${file}`);
+    }
   }
   for (const [name] of text.matchAll(/NEXT_PUBLIC_[A-Z0-9_]+/g)) {
     if (!ALLOWED_PUBLIC.has(name)) findings.push(`Unexpected public variable ${name} in ${file}`);
   }
 }
-for (const file of tracked.filter((f) => f === ".env.example")) {
+for (const file of tracked.filter((f) => /(^|\/)\.env\.example$/.test(f))) {
   for (const line of readFileSync(file, "utf8").split("\n")) {
     if (/^[A-Z0-9_]+=.+/.test(line)) findings.push(`.env.example has a value: ${line.split("=")[0]}`);
   }

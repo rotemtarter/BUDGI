@@ -14,3 +14,7 @@ export const businessNameSchema = z.object({
 
 export type BusinessNameInput = z.input<typeof businessNameSchema>;
 export type BusinessNameValues = z.output<typeof businessNameSchema>;
+
+// "Weekly emails" switch in Settings
+export const weeklyEmailsSchema = z.object({ enabled: z.boolean() });
+export type WeeklyEmailsInput = z.infer<typeof weeklyEmailsSchema>;

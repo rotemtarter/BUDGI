@@ -1,0 +1,98 @@
+{
+  "id": "BudgiSendEmail01",
+  "name": "10 Budgi – Send Email",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "b0d91000-0000-4000-8000-000000000001",
+      "name": "When called by another workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Builds the branded Budgi email (DESIGN.md 1.18), the same frame as\n// supabase/email-templates. Input: to, name, subject, preheader, title, intro,\n// blocks[], cta { text, path }, footerReason.\nconst esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst FONT = 'font-family:Rubik,Arial,Helvetica,sans-serif;';\nconst DARK = '#1E1B4B', GRAY = '#6B7280', LINE = '#E5E7EB', ACCENT = '#814AC9', ERROR = '#DC2626';\n\nconst e = $json;\nif (!e.to || !e.subject || !e.title) throw new Error('Send Email: missing to, subject or title');\nconst appUrl = String($env.BUDGI_APP_URL || '').replace(/\\/$/, '');\nif (!appUrl) throw new Error('Send Email: BUDGI_APP_URL is not set');\n\nconst blockHtml = (b) => {\n  if (b.type === 'paragraph') return `<p style=\"margin:0 0 14px 0;font-size:16px;line-height:1.6;color:${DARK};\">${esc(b.text)}</p>`;\n  if (b.type === 'recommendation')\n    return `<div style=\"margin:0 0 12px 0;padding:12px 14px;border-right:4px solid ${ACCENT};background-color:#FAF7FF;border-radius:8px;\">\n<p style=\"margin:0 0 4px 0;font-size:15px;line-height:1.5;font-weight:700;color:${DARK};\">${esc(b.title)}</p>\n<p style=\"margin:0;font-size:15px;line-height:1.6;color:${DARK};\">${esc(b.text)}</p></div>`;\n  if (b.type === 'alert')\n    return `<div style=\"margin:0 0 16px 0;padding:12px 14px;border-right:4px solid ${ERROR};background-color:#FEF2F2;border-radius:8px;\">\n<p style=\"margin:0 0 4px 0;font-size:16px;line-height:1.5;font-weight:700;color:${DARK};\">${esc(b.title)}</p>\n<p style=\"margin:0;font-size:15px;line-height:1.6;color:${DARK};\">${esc(b.text)}</p></div>`;\n  if (b.type === 'caveats' && Array.isArray(b.items) && b.items.length)\n    return `<div style=\"margin:4px 0 16px 0;padding:12px 14px;background-color:#F3F4F6;border-radius:8px;\">\n<p style=\"margin:0 0 6px 0;font-size:14px;line-height:1.5;font-weight:700;color:${GRAY};\">${esc(b.title || 'חשוב לדעת')}</p>\n${b.items.map((t) => `<p style=\"margin:0 0 4px 0;font-size:14px;line-height:1.6;color:${GRAY};\">• ${esc(t)}</p>`).join('')}</div>`;\n  if (b.type === 'heading') return `<h2 style=\"margin:18px 0 10px 0;font-size:17px;line-height:1.4;color:${DARK};font-weight:700;\">${esc(b.text)}</h2>`;\n  return '';\n};\n\nconst greeting = e.name ? `שלום ${esc(e.name)},` : 'שלום,';\nconst cta = e.cta?.text\n  ? `<tr><td align=\"center\" style=\"padding:8px 32px 24px 32px;\">\n<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr>\n<td align=\"center\" bgcolor=\"#603E9F\" style=\"border-radius:10px;background-color:#603E9F;background-image:linear-gradient(90deg,#603E9F,#814AC9);\">\n<a href=\"${esc(appUrl + (e.cta.path || '/dashboard'))}\" style=\"display:inline-block;padding:14px 32px;${FONT}font-size:16px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:10px;\">${esc(e.cta.text)}</a>\n</td></tr></table></td></tr>`\n  : '';\n\nconst html = `<!doctype html>\n<html lang=\"he\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"color-scheme\" content=\"light\"><title>${esc(e.subject)}</title></head>\n<body style=\"margin:0;padding:0;background-color:#F8FAFC;\">\n<div style=\"display:none;max-height:0;overflow:hidden;opacity:0;\">${esc(e.preheader || '')}</div>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"background-color:#F8FAFC;\">\n<tr><td align=\"center\" style=\"padding:32px 16px;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" dir=\"rtl\" style=\"max-width:520px;background-color:#FFFFFF;border:1px solid ${LINE};border-radius:16px;\">\n<tr><td align=\"center\" style=\"padding:32px 32px 8px 32px;\">\n<div dir=\"ltr\" style=\"${FONT}font-size:30px;line-height:1;font-weight:700;letter-spacing:-0.5px;color:${DARK};\">Budg<span style=\"color:${ACCENT};\">i</span></div>\n<div style=\"width:40px;height:4px;margin:10px auto 0 auto;border-radius:2px;background-color:${ACCENT};background-image:linear-gradient(90deg,#603E9F,#814AC9);font-size:0;line-height:0;\">&nbsp;</div>\n</td></tr>\n<tr><td dir=\"rtl\" style=\"padding:8px 32px 0 32px;text-align:right;${FONT}\">\n<h1 style=\"margin:0 0 12px 0;font-size:22px;line-height:1.4;color:${DARK};font-weight:700;\">${esc(e.title)}</h1>\n<p style=\"margin:0 0 6px 0;font-size:16px;line-height:1.6;color:${DARK};\">${greeting}</p>\n${e.intro ? `<p style=\"margin:0 0 18px 0;font-size:16px;line-height:1.6;color:${DARK};\">${esc(e.intro)}</p>` : ''}\n${(e.blocks || []).map(blockHtml).join('\\n')}\n</td></tr>\n${cta}\n<tr><td dir=\"rtl\" style=\"padding:16px 32px 24px 32px;border-top:1px solid ${LINE};text-align:right;${FONT}\">\n<p style=\"margin:0;font-size:12px;line-height:1.6;color:${GRAY};\">${esc(e.footerReason || '')} אפשר לשנות את זה ב<a href=\"${esc(appUrl + '/settings')}\" style=\"color:${ACCENT};text-decoration:underline;\">מסך ההגדרות</a>.</p>\n<p style=\"margin:4px 0 0 0;font-size:12px;line-height:1.6;color:${GRAY};\">Budgi · ניהול חכם של תקציב השיווק</p>\n</td></tr></table></td></tr></table></body></html>`;\n\n// Development: every email goes to the owner, the real recipient in the subject\nconst redirect = $env.BUDGI_EMAIL_REDIRECT;\nreturn {\n  json: {\n    to: redirect || e.to,\n    subject: redirect ? `[ל: ${e.to}] ${e.subject}` : e.subject,\n    html,\n  },\n};"
+      },
+      "id": "b0d91000-0000-4000-8000-000000000002",
+      "name": "Build Budgi email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.BUDGI_FROM_NAME || 'Budgi' }} <{{ $env.BUDGI_FROM_EMAIL }}>",
+        "toEmail": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "b0d91000-0000-4000-8000-000000000003",
+      "name": "Send via Brevo SMTP",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        480,
+        0
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "BrevoSmtpCred001",
+          "name": "Brevo SMTP"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "connections": {
+    "When called by another workflow": {
+      "main": [
+        [
+          {
+            "node": "Build Budgi email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Budgi email": {
+      "main": [
+        [
+          {
+            "node": "Send via Brevo SMTP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Jerusalem",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "active": false,
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}

@@ -13,11 +13,12 @@ import { signOutAction } from "@/features/auth/actions";
 import { BusinessNameForm } from "@/features/profile/business-name-form";
 import { AlertSettingsForm } from "@/features/alerts/alert-settings-form";
 import { getAlertSettings } from "@/server/repositories/alerts";
+import { WeeklyEmailsToggle } from "@/features/profile/weekly-emails-toggle";
 import { DeleteAccountCard } from "@/features/account/delete-account";
 
 export const metadata: Metadata = { title: "הגדרות · Budgi" };
 
-// DESIGN.md 1.10, areas 1–6
+// DESIGN.md 1.10, areas 1–7
 export default function SettingsPage({ searchParams }: PageProps<"/settings">) {
   return (
     <>
@@ -31,6 +32,9 @@ export default function SettingsPage({ searchParams }: PageProps<"/settings">) {
         </Suspense>
         <Suspense fallback={<CardSkeleton tall />}>
           <AlertsCard />
+        </Suspense>
+        <Suspense fallback={<CardSkeleton />}>
+          <EmailsCard />
         </Suspense>
         <Card>
           <CardHeader>
@@ -131,6 +135,20 @@ async function AlertsCard() {
       </CardHeader>
       <CardContent>
         <AlertSettingsForm settings={settings} />
+      </CardContent>
+    </Card>
+  );
+}
+
+async function EmailsCard() {
+  const user = await requireOnboardedUser();
+  return (
+    <Card id="emails" className="scroll-mt-24">
+      <CardHeader>
+        <CardTitle>מיילים</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <WeeklyEmailsToggle enabled={user.weeklyEmails} />
       </CardContent>
     </Card>
   );

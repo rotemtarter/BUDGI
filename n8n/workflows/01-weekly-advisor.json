@@ -1,0 +1,404 @@
+{
+  "id": "BudgiWeeklyAI001",
+  "name": "01 Budgi – Weekly AI Advisor",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                0
+              ],
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "b0d91000-0000-4000-8000-000000000018",
+      "name": "Every Sunday 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "b0d91000-0000-4000-8000-000000000019",
+      "name": "Run for the owner only",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.BUDGI_BASE_URL }}/api/automations/digest-recipients",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "b0d91000-0000-4000-8000-000000000020",
+      "name": "Get digest recipients",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        100
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "BudgiApiKeyCred1",
+          "name": "Budgi API key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "// Turns the API answer into one item per recipient.\n// Manual run (\"Run for the owner only\") = the product owner only, so a demo never\n// emails all users. With BUDGI_EMAIL_REDIRECT set (Development), every email\n// goes to the owner anyway, so the first recipient is used if the owner is not one.\nconst recipients = $input.first().json.recipients ?? [];\nif (!$('Run for the owner only').isExecuted) return recipients.map((r) => ({ json: r }));\n\nconst owner = ($env.BUDGI_ADMIN_EMAIL || '').toLowerCase();\nconst mine = recipients.filter((r) => r.email.toLowerCase() === owner);\nif (mine.length) return mine.map((r) => ({ json: r }));\nif ($env.BUDGI_EMAIL_REDIRECT && recipients.length) return [{ json: recipients[0] }];\nthrow new Error('Manual run: the owner (BUDGI_ADMIN_EMAIL) is not on the recipient list this week');"
+      },
+      "id": "b0d91000-0000-4000-8000-000000000021",
+      "name": "Pick recipients",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=כתוב את הסיכום השבועי של תקציב השיווק לפי ההנחיות. התחל בקריאה לכלי get_budget_summary. היום: {{ $now.setZone('Asia/Jerusalem').toFormat('yyyy-MM-dd') }}.",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "אתה היועץ התקציבי של Budgi (\"AI Budget Advisor\"). אתה כותב סיכום שבועי קצר במייל לבעל עסק קטן בישראל שמנהל את תקציב השיווק שלו.\n\nכללים:\n1. קרא תמיד קודם לכלי get_budget_summary. השתמש רק בנתונים שהכלי מחזיר. אל תמציא מספרים, קמפיינים או מגמות. ערך null פירושו \"לא הוזן\" או \"לא זמין\"; not_available מסביר למה.\n2. לחישובי אחוזים או הפרשים השתמש בכלי Calculator, ועגל לשתי ספרות לכל היותר. הסכומים בשקלים (₪).\n3. אם has_any_data הוא false, או שיש מעט נתונים, אמור זאת במפורש, והמלץ להזין נתונים, בלי ניתוח מספרי.\n4. כתוב בעברית, בפנייה ישירה, בשפה פשוטה ובלי ז'רגון. אל תכלול שם, אימייל או פרטים מזהים.\n5. paragraphs: 2–4 פסקאות קצרות: מצב החודש מול התקציב והיעדים, מה בולט בקמפיינים, ומה צפוי לפי התחזית.\n6. recommendations: עד 3 המלצות, כל אחת בלשון \"מומלץ לשקול\". סכום או אחוז רק כשהנתונים מבססים אותם. אם אין בסיס להמלצה, החזר רשימה ריקה.\n7. caveats: הסתייגויות ונתונים חסרים (למשל שבוע שלא הוזן, תחזית עם מעט נתונים).\n8. אין הבטחות לתוצאות, ואין פעולות: אינך משנה דבר בחשבון.\n9. subject: שורת נושא קצרה (עד 80 תווים) שמתארת את עיקר השבוע. opening: משפט פתיחה אחד.",
+          "maxIterations": 6
+        }
+      },
+      "id": "b0d91000-0000-4000-8000-000000000022",
+      "name": "Budgi Advisor Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        760,
+        100
+      ],
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-6-luna",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "id": "b0d91000-0000-4000-8000-000000000023",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        640,
+        340
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "OpenAiBudgiCred1",
+          "name": "OpenAI (n8n)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Returns this user's marketing budget data for the current and previous month: budget, spend, revenue, leads, deals, metrics (CPL, ROAS, CAC, conversion rate), goals, month-end forecast, campaigns and alerts. Amounts are in ILS. Takes no input.",
+        "url": "={{ $env.BUDGI_BASE_URL }}/api/automations/users/{{ $('Pick recipients').item.json.userId }}/summary",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "b0d91000-0000-4000-8000-000000000024",
+      "name": "get_budget_summary",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [
+        800,
+        340
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "BudgiApiKeyCred1",
+          "name": "Budgi API key"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "b0d91000-0000-4000-8000-000000000025",
+      "name": "Calculator",
+      "type": "@n8n/n8n-nodes-langchain.toolCalculator",
+      "typeVersion": 1,
+      "position": [
+        960,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"subject\": {\n      \"type\": \"string\",\n      \"description\": \"Email subject, Hebrew, up to 80 characters\"\n    },\n    \"opening\": {\n      \"type\": \"string\",\n      \"description\": \"One opening sentence\"\n    },\n    \"paragraphs\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"string\"\n      },\n      \"description\": \"2-4 short paragraphs\"\n    },\n    \"recommendations\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"title\": {\n            \"type\": \"string\"\n          },\n          \"text\": {\n            \"type\": \"string\"\n          }\n        },\n        \"required\": [\n          \"title\",\n          \"text\"\n        ]\n      },\n      \"description\": \"Up to 3 recommendations\"\n    },\n    \"caveats\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"string\"\n      }\n    }\n  },\n  \"required\": [\n    \"subject\",\n    \"opening\",\n    \"paragraphs\",\n    \"recommendations\",\n    \"caveats\"\n  ]\n}"
+      },
+      "id": "b0d91000-0000-4000-8000-000000000026",
+      "name": "Structured Output",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        1100,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Checks the agent's output before anything is sent (plan 2.2.6).\n// Invalid output fails this user only (error output → Report failures).\nconst recipient = $('Pick recipients').item.json;\nconst raw = $json.output;\nconst clean = (v, max) => String(v ?? '').replace(/<[^>]*>/g, '').replace(/\\s+/g, ' ').trim().slice(0, max);\nif (!raw || typeof raw !== 'object') throw new Error('Advisor output is not an object');\nconst paragraphs = (Array.isArray(raw.paragraphs) ? raw.paragraphs : []).map((p) => clean(p, 1200)).filter(Boolean);\nconst recs = Array.isArray(raw.recommendations) ? raw.recommendations : [];\nif (!clean(raw.subject, 120) || paragraphs.length === 0 || paragraphs.length > 6) throw new Error('Advisor output is missing a subject or paragraphs');\nif (recs.length > 3) throw new Error('Advisor output has more than 3 recommendations');\nconst recommendations = recs\n  .map((r) => ({ type: 'recommendation', title: clean(r?.title, 120), text: clean(r?.text, 600) }))\n  .filter((r) => r.title && r.text);\nconst caveats = (Array.isArray(raw.caveats) ? raw.caveats : []).map((c) => clean(c, 400)).filter(Boolean).slice(0, 5);\n\nreturn {\n  json: {\n    to: recipient.email,\n    name: recipient.name,\n    subject: clean(raw.subject, 120),\n    preheader: clean(raw.opening, 150),\n    title: 'הסיכום השבועי של היועץ',\n    intro: clean(raw.opening, 400),\n    blocks: [\n      ...paragraphs.map((text) => ({ type: 'paragraph', text })),\n      ...(recommendations.length ? [{ type: 'heading', text: 'המלצות לשבוע' }, ...recommendations] : []),\n      { type: 'caveats', title: 'חשוב לדעת', items: [...caveats, 'הסיכום נכתב בעזרת AI לפי הנתונים בחשבון, ואינו מחליף שיקול דעת.'] },\n    ],\n    cta: { text: 'פתיחת Budgi', path: '/dashboard' },\n    footerReason: 'קיבלת את המייל כי „מיילים שבועיים” מופעלים בחשבון שלך.',\n  },\n};"
+      },
+      "id": "b0d91000-0000-4000-8000-000000000027",
+      "name": "Check output and build email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        100
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "BudgiSendEmail01",
+          "mode": "id",
+          "cachedResultName": "10 Budgi – Send Email"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "b0d91000-0000-4000-8000-000000000028",
+      "name": "Send Email",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1360,
+        60
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Some users failed; the others were already handled. Fail the run so the\n// Catch-All (BudgiErrorHndl99) emails the owner.\nconst failed = $input.all();\nconst reasons = [...new Set(failed.map((i) => String(i.json.error?.message ?? i.json.error ?? 'unknown')))].slice(0, 3);\nreturn [{ json: { message: `Weekly AI advisor: ${failed.length} failed. ${reasons.join(' | ')}` } }];"
+      },
+      "id": "b0d91000-0000-4000-8000-000000000029",
+      "name": "Report failures",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1600,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ $json.message }}"
+      },
+      "id": "b0d91000-0000-4000-8000-000000000030",
+      "name": "Stop and Error",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1840,
+        420
+      ]
+    }
+  ],
+  "connections": {
+    "Every Sunday 08:00": {
+      "main": [
+        [
+          {
+            "node": "Get digest recipients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run for the owner only": {
+      "main": [
+        [
+          {
+            "node": "Get digest recipients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get digest recipients": {
+      "main": [
+        [
+          {
+            "node": "Pick recipients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick recipients": {
+      "main": [
+        [
+          {
+            "node": "Budgi Advisor Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Budgi Advisor Agent": {
+      "main": [
+        [
+          {
+            "node": "Check output and build email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Report failures",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Budgi Advisor Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get_budget_summary": {
+      "ai_tool": [
+        [
+          {
+            "node": "Budgi Advisor Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculator": {
+      "ai_tool": [
+        [
+          {
+            "node": "Budgi Advisor Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Budgi Advisor Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check output and build email": {
+      "main": [
+        [
+          {
+            "node": "Send Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Report failures",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Email": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Report failures",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report failures": {
+      "main": [
+        [
+          {
+            "node": "Stop and Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Jerusalem",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "BudgiErrorHndl99"
+  },
+  "active": false,
+  "pinData": {},
+  "tags": []
+}

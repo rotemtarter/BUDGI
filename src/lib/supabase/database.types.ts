@@ -380,6 +380,7 @@ export type Database = {
           email: string | null
           id: string
           onboarding_completed_at: string | null
+          weekly_emails_enabled: boolean
         }
         Insert: {
           business_name?: string | null
@@ -388,6 +389,7 @@ export type Database = {
           email?: string | null
           id: string
           onboarding_completed_at?: string | null
+          weekly_emails_enabled?: boolean
         }
         Update: {
           business_name?: string | null
@@ -396,6 +398,7 @@ export type Database = {
           email?: string | null
           id?: string
           onboarding_completed_at?: string | null
+          weekly_emails_enabled?: boolean
         }
         Relationships: []
       }

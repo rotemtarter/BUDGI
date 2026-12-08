@@ -10,6 +10,8 @@ export type CurrentUser = {
   businessName: string | null;
   email: string | null;
   onboarded: boolean;
+  // Weekly Advisor digest and data reminder by email (PRD 4.10)
+  weeklyEmails: boolean;
 };
 
 // Data Access Layer: the one place that reads the session (ARCHITECTURE.md 6.1).
@@ -22,7 +24,7 @@ const readSession = cache(async () => {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("display_name, business_name, email, onboarding_completed_at")
+    .select("display_name, business_name, email, onboarding_completed_at, weekly_emails_enabled")
     .eq("id", userId)
     .maybeSingle();
 
@@ -36,6 +38,7 @@ const readSession = cache(async () => {
     businessName: profile.business_name,
     email: profile.email ?? (data.claims.email as string | undefined) ?? null,
     onboarded: Boolean(profile.onboarding_completed_at),
+    weeklyEmails: profile.weekly_emails_enabled,
   };
   return { kind: "user", user } as const;
 });
